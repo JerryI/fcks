@@ -18,10 +18,9 @@ function allowBunTlsForAgent(agent) {
   if (bunFetchPatched || typeof Bun === "undefined") return
   bunFetchPatched = true
   const patcher = getPatcher()
-  const previousFetch = patcher.get("fetch") ?? webdavFetch
   patcher.patch("fetch", (url, options) => {
     const requestAgent = typeof options.agent === "function" ? options.agent(new URL(url)) : undefined
-    return previousFetch(url, insecureAgents.has(requestAgent)
+    return webdavFetch(url, insecureAgents.has(requestAgent)
       ? { ...options, tls: { rejectUnauthorized: false } }
       : options)
   })

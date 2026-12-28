@@ -3,6 +3,7 @@ import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Readable } from "node:stream"
+import { createServer } from "node:http"
 
 import { DavClient } from "../src/dav.js"
 
@@ -13,6 +14,24 @@ afterEach(async () => {
 })
 
 describe("DAV API", () => {
+  test("keeps returning responses on repeated requests after TLS approval", async () => {
+    if (typeof Bun === "undefined") return
+    // Installing the Bun fetch patch must not make its second request return a URL.
+    new DavClient({ serverUrl: "https://approved.example.com", allowInsecureTls: true })
+    const server = createServer((_request, response) => {
+      response.writeHead(207, { "Content-Type": "application/xml" })
+      response.end('<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>')
+    })
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+    try {
+      const dav = new DavClient({ serverUrl: `http://127.0.0.1:${server.address().port}` })
+      expect(await dav.list("/")).toEqual([])
+      expect(await dav.list("/")).toEqual([])
+    } finally {
+      await new Promise((resolve) => server.close(resolve))
+    }
+  })
+
   test("keeps every operation under the configured root", async () => {
     const calls = []
     const remote = fakeDav(calls)
