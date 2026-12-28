@@ -9,6 +9,7 @@ import { dirname, join, posix, win32 } from "node:path"
  * @property {string} password
  * @property {string} localFolder
  * @property {string} rootFolder
+ * @property {boolean} allowInsecureTls
  */
 
 /**
@@ -79,7 +80,8 @@ function parseConfig(value) {
     typeof input.username !== "string" ||
     typeof input.password !== "string" ||
     (typeof input.localFolder !== "string" && typeof input.localFolder !== "undefined") ||
-    typeof input.rootFolder !== "string"
+    typeof input.rootFolder !== "string" ||
+    (typeof input.allowInsecureTls !== "undefined" && typeof input.allowInsecureTls !== "boolean")
   ) {
     throw new Error("Invalid fcks configuration")
   }
@@ -96,6 +98,7 @@ function parseConfig(value) {
     // Older configs did not have a local folder. The next --config run fills it.
     localFolder: input.localFolder ?? "",
     rootFolder: normalizeRootFolder(input.rootFolder),
+    allowInsecureTls: input.allowInsecureTls ?? false,
   }
 }
 

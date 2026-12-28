@@ -88,7 +88,7 @@ export async function runListingTui({ path, entries, canGoUp = false }) {
       })
       screen.add(list)
       screen.add(new TextRenderable(renderer, {
-        content: `${canGoUp ? "←/Backspace parent · " : ""}Enter open folder · P push · L pull · M merge · Q/Esc close`,
+        content: `${canGoUp ? "←/Backspace parent · " : ""}Enter open · P push · L pull · M merge · R remove · F free · S scaffold folder · Q/Esc close`,
         fg: colors.muted,
       }))
       renderer.root.add(screen)
@@ -123,6 +123,18 @@ export async function runListingTui({ path, entries, canGoUp = false }) {
         } else if (key.name === "m") {
           key.preventDefault()
           selectedAction("merge")
+        } else if (key.name === "r") {
+          key.preventDefault()
+          selectedAction("rm")
+        } else if (key.name === "f") {
+          key.preventDefault()
+          selectedAction("free")
+        } else if (key.name === "s") {
+          key.preventDefault()
+          const entry = list.getSelectedOption()?.value
+          if (entry && [entry.localType, entry.remoteType].every((type) => type === null || type === "directory")) {
+            selectedAction("scaffold")
+          }
         }
       }
     } else {

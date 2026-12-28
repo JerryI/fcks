@@ -97,7 +97,9 @@ simple flow: scan, review the complete plan, confirm once, and watch progress.
 `ls` uses an OpenTUI browser for its combined local and remote listing. Select a
 folder that exists on either side and press `Enter` to open it; use `Left` or
 `Backspace` to go to its parent. Press `P` to push, `L` to pull, or `M` to merge
-any selected file or folder. If the selected item is missing on the source side,
+any selected file or folder. Press `R` to remove the selected item on both sides,
+`F` to free its local files while retaining folders, or `S` to scaffold a selected
+folder from the remote structure. If the selected item is missing on the source side,
 the authoritative operation proposes deleting it from the destination side.
 These actions retain the normal preview and confirmation step, then return to
 the browser.
@@ -223,6 +225,15 @@ The compact configuration flow first asks for a local folder and then for DAV
 credentials. It verifies the connection and lets you browse, create, and choose
 a remote root. The configuration is written with owner-only permissions to the
 native user configuration directory:
+
+If the DAV server's HTTPS certificate has expired, configuration asks whether
+to continue with an unsafe connection. Accepting saves the exception for that
+endpoint; subsequent connections to it skip TLS certificate validation. To
+restore certificate validation, set `allowInsecureTls` to `false` in the saved
+configuration and run `fcks --config` again.
+If an existing certificate expires later, the next DAV command asks for the
+same approval before it makes changes. Noninteractive commands report the
+certificate error and require an interactive run for approval.
 
 - macOS: `~/Library/Application Support/fcks/config.json`
 - Linux: `$XDG_CONFIG_HOME/fcks/config.json` or `~/.config/fcks/config.json`

@@ -11,6 +11,7 @@ import {
 
 import { normalizeRootFolder, saveConfig } from "./config.js"
 import { DavClient } from "./dav.js"
+import { isExpiredCertificateError } from "./tls-consent.js"
 import { resolveConfiguredLocalFolder } from "./target.js"
 
 const colors = {
@@ -152,13 +153,70 @@ function showCredentialsForm(renderer, savedConfig, localFolder, finish, fail) {
   const fields = [serverInput, usernameInput, passwordInput]
   let focusIndex = 0
   let connecting = false
+  let awaitingInsecureConfirmation = false
   serverInput.focus()
+
+  const connect = async (allowInsecureTls) => {
+    const serverUrl = serverInput.value.trim()
+    const username = usernameInput.value.trim()
+    const password = passwordInput.value || savedConfig?.password || ""
+
+    try {
+      validateCredentials(serverUrl, username, password)
+      connecting = true
+      status.fg = colors.accent
+      status.content = "Connecting and reading the DAV root…"
+
+      const client = new DavClient({ serverUrl, username, password, rootFolder: "/", allowInsecureTls })
+      // Exercise the exact operation needed by the remote folder picker.
+      // Some DAV implementations reject a Depth: 0 PROPFIND used by stat(),
+      // while correctly supporting the Depth: 1 directory listing.
+      await client.list("/")
+
+      renderer.keyInput.off("keypress", onKey)
+      removeScreen(renderer, screen)
+      showFolderBrowser(renderer, client, {
+        serverUrl,
+        username,
+        password,
+        localFolder,
+        rootFolder: savedConfig?.rootFolder ?? "/",
+        allowInsecureTls,
+      }, finish, fail)
+    } catch (error) {
+      connecting = false
+      if (!allowInsecureTls && isExpiredCertificateError(error) && new URL(serverUrl).protocol === "https:") {
+        awaitingInsecureConfirmation = true
+        fields[focusIndex]?.blur()
+        status.fg = colors.danger
+        status.content = `Certificate expired for ${new URL(serverUrl).host}. Continue with unsafe connection? Y yes · N no`
+      } else {
+        status.fg = colors.danger
+        status.content = connectionErrorMessage(error)
+      }
+    }
+  }
 
   const onKey = async (key) => {
     if (key.ctrl && key.name === "c" || key.name === "escape") {
       key.preventDefault()
       renderer.keyInput.off("keypress", onKey)
       finish(null)
+      return
+    }
+
+    if (awaitingInsecureConfirmation) {
+      key.preventDefault()
+      if (connecting) return
+      if (key.name === "y") {
+        awaitingInsecureConfirmation = false
+        await connect(true)
+      } else if (key.name === "n") {
+        awaitingInsecureConfirmation = false
+        fields[focusIndex]?.focus()
+        status.fg = colors.muted
+        status.content = "Connection declined. Edit the server URL or press Enter to retry."
+      }
       return
     }
 
@@ -174,36 +232,8 @@ function showCredentialsForm(renderer, savedConfig, localFolder, finish, fail) {
     key.preventDefault()
     if (connecting) return
 
-    const serverUrl = serverInput.value.trim()
-    const username = usernameInput.value.trim()
-    const password = passwordInput.value || savedConfig?.password || ""
-
-    try {
-      validateCredentials(serverUrl, username, password)
-      connecting = true
-      status.fg = colors.accent
-      status.content = "Connecting and reading the DAV root…"
-
-      const client = new DavClient({ serverUrl, username, password, rootFolder: "/" })
-      // Exercise the exact operation needed by the remote folder picker.
-      // Some DAV implementations reject a Depth: 0 PROPFIND used by stat(),
-      // while correctly supporting the Depth: 1 directory listing.
-      await client.list("/")
-
-      renderer.keyInput.off("keypress", onKey)
-      removeScreen(renderer, screen)
-      showFolderBrowser(renderer, client, {
-        serverUrl,
-        username,
-        password,
-        localFolder,
-        rootFolder: savedConfig?.rootFolder ?? "/",
-      }, finish, fail)
-    } catch (error) {
-      connecting = false
-      status.fg = colors.danger
-      status.content = connectionErrorMessage(error)
-    }
+    await connect(savedConfig?.serverUrl === serverInput.value.trim().replace(/\/$/, "")
+      && savedConfig?.allowInsecureTls === true)
   }
 
   renderer.keyInput.on("keypress", onKey)

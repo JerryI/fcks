@@ -48,7 +48,8 @@ export async function listFolder(target, config, dependencies = {}) {
         currentPath = selectedPath
         continue
       }
-      if (action.type === "sync" && ["push", "pull", "merge"].includes(action.command)) {
+      if (action.type === "sync" && ["push", "pull", "merge", "rm", "free", "scaffold"].includes(action.command)) {
+        if (action.command === "scaffold" && [selected.localType, selected.remoteType].some((type) => type !== null && type !== "directory")) continue
         const result = await synchronize({ path: selectedPath, command: action.command, force: false })
         if (result?.interrupted) return entries
       }

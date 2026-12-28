@@ -175,6 +175,32 @@ describe("combined folder listing", () => {
     }])
   })
 
+  test("dispatches remove, free, and scaffold for selected items", async () => {
+    const root = await makeTempDirectory()
+    await writeFile(join(root, "notes.txt"), "notes")
+    const actions = [
+      { type: "sync", command: "rm", name: "notes.txt" },
+      { type: "sync", command: "free", name: "notes.txt" },
+      { type: "sync", command: "scaffold", name: "notes.txt" },
+      { type: "sync", command: "scaffold", name: "remote-folder" },
+      null,
+    ]
+    const syncTargets = []
+
+    await listFolder({ path: root }, { localFolder: root }, {
+      dav: new ListingDav([remoteEntry("remote-folder", "directory")]),
+      useTui: true,
+      renderListing: async () => actions.shift(),
+      synchronize: async (target) => syncTargets.push(target),
+    })
+
+    expect(syncTargets).toEqual([
+      { path: join(root, "notes.txt"), command: "rm", force: false },
+      { path: join(root, "notes.txt"), command: "free", force: false },
+      { path: join(root, "remote-folder"), command: "scaffold", force: false },
+    ])
+  })
+
   test("keeps text output when the interactive renderer is disabled", async () => {
     const root = await makeTempDirectory()
     await writeFile(join(root, "local.txt"), "local")

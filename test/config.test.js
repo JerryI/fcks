@@ -11,6 +11,7 @@ import {
   resetConfig,
   saveConfig,
 } from "../src/config.js"
+import { isExpiredCertificateError } from "../src/tls-consent.js"
 
 const temporaryDirectories = []
 
@@ -48,6 +49,7 @@ describe("configuration", () => {
       password: "secret",
       localFolder: "/local/docs",
       rootFolder: "/work/docs",
+      allowInsecureTls: false,
     })
     if (process.platform !== "win32") {
       expect((await stat(path)).mode & 0o777).toBe(0o600)
@@ -74,6 +76,26 @@ describe("configuration", () => {
     }))
 
     expect((await loadConfig(path))?.localFolder).toBe("")
+    expect((await loadConfig(path))?.allowInsecureTls).toBe(false)
+  })
+
+  test("persists an explicitly accepted unsafe TLS connection", async () => {
+    const directory = await makeTempDirectory()
+    const path = join(directory, "config.json")
+    await saveConfig({
+      serverUrl: "https://dav.example.com",
+      username: "user",
+      password: "secret",
+      localFolder: "/local",
+      rootFolder: "/",
+      allowInsecureTls: true,
+    }, path)
+    expect((await loadConfig(path))?.allowInsecureTls).toBe(true)
+  })
+
+  test("offers the unsafe prompt only for expired certificate errors", () => {
+    expect(isExpiredCertificateError(new Error("fetch failed", { cause: Object.assign(new Error("certificate has expired"), { code: "CERT_HAS_EXPIRED" }) }))).toBe(true)
+    expect(isExpiredCertificateError(Object.assign(new Error("self signed certificate"), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" }))).toBe(false)
   })
 
   test("normalizes a root folder", () => {

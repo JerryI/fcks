@@ -2,23 +2,47 @@ import { createHash } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
 import { stat } from "node:fs/promises"
 import { posix } from "node:path"
+import { Agent as HttpsAgent } from "node:https"
 import { pipeline } from "node:stream/promises"
 import { PassThrough, Readable, Transform } from "node:stream"
-import { createClient } from "webdav"
+import { fetch as webdavFetch } from "@buttercup/fetch"
+import { createClient, getPatcher } from "webdav"
 
 import { normalizeRootFolder } from "./config.js"
 
+const insecureAgents = new WeakSet()
+let bunFetchPatched = false
+
+function allowBunTlsForAgent(agent) {
+  insecureAgents.add(agent)
+  if (bunFetchPatched || typeof Bun === "undefined") return
+  bunFetchPatched = true
+  const patcher = getPatcher()
+  const previousFetch = patcher.get("fetch") ?? webdavFetch
+  patcher.patch("fetch", (url, options) => {
+    const requestAgent = typeof options.agent === "function" ? options.agent(new URL(url)) : undefined
+    return previousFetch(url, insecureAgents.has(requestAgent)
+      ? { ...options, tls: { rejectUnauthorized: false } }
+      : options)
+  })
+}
+
 export class DavClient {
   /**
-   * @param {{ serverUrl: string, username?: string, password?: string, rootFolder?: string }} options
+   * @param {{ serverUrl: string, username?: string, password?: string, rootFolder?: string, allowInsecureTls?: boolean }} options
    * @param {import("webdav").WebDAVClient} [client] Optional injected client for tests.
    */
   constructor(options, client) {
     this.serverUrl = options.serverUrl.replace(/\/$/, "")
     this.rootFolder = normalizeRootFolder(options.rootFolder ?? "/")
+    const httpsAgent = options.allowInsecureTls && new URL(this.serverUrl).protocol === "https:"
+      ? new HttpsAgent({ rejectUnauthorized: false })
+      : undefined
+    if (httpsAgent) allowBunTlsForAgent(httpsAgent)
     this.client = client ?? createClient(this.serverUrl, {
       username: options.username,
       password: options.password,
+      ...(httpsAgent ? { httpsAgent } : {}),
     })
   }
 

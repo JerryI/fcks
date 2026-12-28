@@ -5,6 +5,7 @@ import { selectSyncChild } from "./folder-selection.js"
 import { findEntries } from "./finding.js"
 import { listFolder } from "./listing.js"
 import { syncFolder } from "./sync.js"
+import { allowExpiredCertificate } from "./tls-consent.js"
 import { resolveSyncTarget } from "./target.js"
 
 export async function main(args = Bun.argv.slice(2)) {
@@ -46,7 +47,7 @@ export async function main(args = Bun.argv.slice(2)) {
     return 1
   }
 
-  const config = await loadConfig()
+  let config = await loadConfig()
   if (!config) {
     console.error("fcks is not configured. Run fcks --config first.")
     return 1
@@ -55,6 +56,7 @@ export async function main(args = Bun.argv.slice(2)) {
   try {
     const allowMissing = ["pull", "merge", "scaffold", "ls", "rm"].includes(invocation.command)
     let resolved = await resolveSyncTarget(invocation.path, process.cwd(), { allowMissing })
+    if (config.localFolder && invocation.command !== "free") config = await allowExpiredCertificate(config)
     if (invocation.select) {
       const selectedPath = await selectSyncChild({ ...resolved, command: invocation.command }, config)
       if (!selectedPath) {
